@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: conduit_user
+      POSTGRES_PASSWORD: conduit_password
+      POSTGRES_DB: conduit_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - conduit_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conduit_user -d conduit_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: gothinkster/node-express-realworld-example-app:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      SECRET: local-dev-secret-change-in-ci
+    ports:
+      - "3000:3000"
+
+  web:
+    image: shardul0612/conduit-react:latest
+    depends_on:
+      - api
+    ports:
+      - "4173:80"
+
+volumes:
+  conduit_pgdata:
