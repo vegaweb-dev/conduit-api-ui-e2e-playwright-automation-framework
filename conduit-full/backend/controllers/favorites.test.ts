@@ -1,0 +1,89 @@
+export {};
+
+import buildRes from "../testUtils/buildRes";
+import testDbModule from "../testUtils/testDb";
+import installFreshTestDb from "../testUtils/installFreshTestDb";
+import createUserWithFakeToken from "../testUtils/createUserWithFakeToken";
+import createArticle from "../testUtils/createArticle";
+const { buildTestDb } = testDbModule;
+
+const loadFavoritesController = async (db: any) => {
+  installFreshTestDb(db);
+  return (await import("./favorites")).default;
+};
+
+describe("controllers/favorites.js", () => {
+  test("throws NotFoundError when the article slug doesn't exist", async () => {
+    const db = await buildTestDb();
+    const loggedUser = await createUserWithFakeToken(db);
+    const { favoriteToggler } = await loadFavoritesController(db);
+    const req: any = { loggedUser, params: { slug: "ghost" } };
+    const res = buildRes();
+    const next = vi.fn();
+
+    await favoriteToggler("add")(req, res, next);
+
+    expect(next.mock.calls[0][0].name).toBe("NotFoundError");
+  });
+
+  test("POST favorites the article and persists it", async () => {
+    const db = await buildTestDb();
+    const author = await createUserWithFakeToken(db);
+    const fan = await createUserWithFakeToken(db, {
+      username: "jane",
+      email: "jane@jane.jane",
+    });
+    const article = await createArticle(db, author);
+
+    const { favoriteToggler } = await loadFavoritesController(db);
+    const req: any = {
+      loggedUser: fan,
+      params: { slug: article.slug },
+    };
+    const res = buildRes();
+    const next = vi.fn();
+
+    await favoriteToggler("add")(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const [{ article: found }] = res.json.mock.calls[0];
+    expect(found.dataValues.favorited).toBe(true);
+    expect(found.dataValues.favoritesCount).toBe(1);
+
+    const persisted = await db.Article.findOne({
+      where: { slug: article.slug },
+    });
+    expect(await persisted.hasFavoritingUser(fan)).toBe(true);
+  });
+
+  test("DELETE unfavorites the article and persists it", async () => {
+    const db = await buildTestDb();
+    const author = await createUserWithFakeToken(db);
+    const fan = await createUserWithFakeToken(db, {
+      username: "jane",
+      email: "jane@jane.jane",
+    });
+    const article = await createArticle(db, author);
+    await fan.addFavorite(article);
+
+    const { favoriteToggler } = await loadFavoritesController(db);
+    const req: any = {
+      loggedUser: fan,
+      params: { slug: article.slug },
+    };
+    const res = buildRes();
+    const next = vi.fn();
+
+    await favoriteToggler("remove")(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const [{ article: found }] = res.json.mock.calls[0];
+    expect(found.dataValues.favorited).toBe(false);
+    expect(found.dataValues.favoritesCount).toBe(0);
+
+    const persisted = await db.Article.findOne({
+      where: { slug: article.slug },
+    });
+    expect(await persisted.hasFavoritingUser(fan)).toBe(false);
+  });
+});

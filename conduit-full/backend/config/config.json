@@ -1,0 +1,10 @@
+{
+  "production": {
+    "username": "postgres",
+    "password": "conduit123",
+    "database": "conduit_production",
+    "host": "postgres",
+    "port": 5432,
+    "dialect": "postgres"
+  }
+}

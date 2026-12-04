@@ -1,0 +1,133 @@
+export {};
+
+import buildRes from "../testUtils/buildRes";
+import testDbModule from "../testUtils/testDb";
+import installFreshTestDb from "../testUtils/installFreshTestDb";
+import createUserWithFakeToken from "../testUtils/createUserWithFakeToken";
+import bcryptHelper from "../helper/bcrypt";
+const { buildTestDb } = testDbModule;
+const { bcryptCompare } = bcryptHelper;
+
+const loadUserController = async (db: any) => {
+  installFreshTestDb(db);
+  return import("./user");
+};
+
+describe("controllers/user.ts", () => {
+  describe("currentUser", () => {
+    test("returns loggedUser including their own email", async () => {
+      const db = await buildTestDb();
+      const loggedUser = await createUserWithFakeToken(db);
+      const { currentUser } = await loadUserController(db);
+      const req: any = { loggedUser };
+      const res = buildRes();
+      const next = vi.fn();
+
+      await currentUser(req, res, next);
+
+      expect(next).not.toHaveBeenCalled();
+      const [{ user }] = res.json.mock.calls[0];
+      expect(user.dataValues.email).toBe("jake@jake.jake");
+    });
+  });
+
+  describe("updateUser", () => {
+    test("updates a field without a password in the payload, without crashing", async () => {
+      const db = await buildTestDb();
+      const loggedUser = await createUserWithFakeToken(db);
+      const { updateUser } = await loadUserController(db);
+      const req: any = {
+        loggedUser,
+        body: { user: { bio: "I write code" } },
+      };
+      const res = buildRes();
+      const next = vi.fn();
+
+      await updateUser(req, res, next);
+
+      expect(next).not.toHaveBeenCalled();
+      const [{ user }] = res.json.mock.calls[0];
+      expect(user.bio).toBe("I write code");
+
+      const persisted = await db.User.findOne({ where: { username: "jake" } });
+      expect(persisted.bio).toBe("I write code");
+    });
+
+    test("includes email in the response even when email isn't part of the update", async () => {
+      const db = await buildTestDb();
+      const loggedUser = await createUserWithFakeToken(db);
+      const { updateUser } = await loadUserController(db);
+      const req: any = {
+        loggedUser,
+        body: { user: { bio: "no email here" } },
+      };
+      const res = buildRes();
+      const next = vi.fn();
+
+      await updateUser(req, res, next);
+
+      const [{ user }] = res.json.mock.calls[0];
+      expect(user.dataValues.email).toBe("jake@jake.jake");
+    });
+
+    test("updates the email directly when it's part of the update", async () => {
+      const db = await buildTestDb();
+      const loggedUser = await createUserWithFakeToken(db);
+      const { updateUser } = await loadUserController(db);
+      const req: any = {
+        loggedUser,
+        body: { user: { email: "new@jake.jake" } },
+      };
+      const res = buildRes();
+      const next = vi.fn();
+
+      await updateUser(req, res, next);
+
+      const [{ user }] = res.json.mock.calls[0];
+      expect(user.dataValues.email).toBe("new@jake.jake");
+
+      const persisted = await db.User.findOne({ where: { username: "jake" } });
+      expect(persisted.email).toBe("new@jake.jake");
+    });
+
+    test("hashes and persists a new password when one is provided", async () => {
+      const db = await buildTestDb();
+      const loggedUser = await createUserWithFakeToken(db);
+      const { updateUser } = await loadUserController(db);
+      const req: any = {
+        loggedUser,
+        body: { user: { password: "newpassword123" } },
+      };
+      const res = buildRes();
+      const next = vi.fn();
+
+      await updateUser(req, res, next);
+
+      expect(next).not.toHaveBeenCalled();
+      const persisted = await db.User.findOne({ where: { username: "jake" } });
+      expect(await bcryptCompare("newpassword123", persisted.password)).toBe(
+        true,
+      );
+    });
+
+    test("ignores non-whitelisted fields like id (mass-assignment hardening)", async () => {
+      const db = await buildTestDb();
+      const loggedUser = await createUserWithFakeToken(db);
+      const originalId = loggedUser.id;
+      const { updateUser } = await loadUserController(db);
+      const req: any = {
+        loggedUser,
+        body: { user: { id: 999, createdAt: "2000-01-01", bio: "safe" } },
+      };
+      const res = buildRes();
+      const next = vi.fn();
+
+      await updateUser(req, res, next);
+
+      expect(next).not.toHaveBeenCalled();
+      const persisted = await db.User.findOne({ where: { username: "jake" } });
+      expect(persisted.id).toBe(originalId);
+      expect(persisted.bio).toBe("safe");
+    });
+  });
+});

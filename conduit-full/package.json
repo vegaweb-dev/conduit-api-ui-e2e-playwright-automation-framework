@@ -1,0 +1,62 @@
+{
+  "name": "conduit-full",
+  "version": "1.0.0",
+  "description": "RealWorld example app, built with React / Express.js / Sequelize / PostgreSQL including CRUD operations, authentication, routing, pagination, and more.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "yarn@1.22.22",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "resolutions": {
+    "uuid": "^11.1.1",
+    "qs": "^6.16.0",
+    "follow-redirects": "^1.16.2",
+    "ip-address": "10.7.5",
+    "moment": "2.31.0",
+    "source-map-js": "1.2.2",
+    "undici": "6.29.1",
+    "vite": "8.3.5"
+  },
+  "scripts": {
+    "predev": "yarn clean:logs",
+    "dev": "yarn dev:env && yarn dev:app",
+    "dev:app": "concurrently --names 'Node,Vite' -c 'green,blue' \"yarn workspace backend dev\" \"yarn workspace frontend dev\"",
+    "dev:env": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-bootstrap.ps1 -EnvOnly",
+    "dev:bootstrap": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-bootstrap.ps1",
+    "sqlz": "yarn workspace backend sqlz",
+    "prestart": "yarn clean:logs",
+    "start": "yarn workspace frontend build && yarn workspace backend build && yarn workspace backend start",
+    "clean:logs": "tsx scripts/clean-logs.ts",
+    "test": "vitest --configLoader native",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit -p scripts/tsconfig.json && yarn workspace backend typecheck && yarn workspace frontend typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^26.2.0",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "@vitest/coverage-v8": "^4.1.11",
+    "concurrently": "^10.0.4",
+    "eslint": "^10.8.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.4",
+    "globals": "^17.11.0",
+    "jsdom": "^30.0.1",
+    "prettier": "^3.9.6",
+    "sqlite3": "^6.0.1",
+    "tsx": "^4.23.12",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.67.0",
+    "vitest": "^4.1.10"
+  }
+}

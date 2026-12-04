@@ -1,0 +1,104 @@
+export {};
+
+import request from "supertest";
+
+import testDbModule from "../../testUtils/testDb";
+import installFreshTestDb from "../../testUtils/installFreshTestDb";
+import buildTestApp from "../../testUtils/buildTestApp";
+import createUser from "../../testUtils/createUser";
+import createArticle from "../../testUtils/createArticle";
+import tokenFor from "../../testUtils/tokenFor";
+const { buildTestDb } = testDbModule;
+
+const loadApp = async (db: any) => {
+  installFreshTestDb(db);
+  const router = (await import("./favorites")).default;
+  const errorHandler = (await import("../../middleware/errorHandler")).default;
+
+  return buildTestApp(router, errorHandler, "/articles");
+};
+
+describe("routes/articles/favorites.ts", () => {
+  beforeEach(() => {
+    vi.stubEnv("JWT_KEY", "test-secret-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("POST /:slug/favorite requires auth", async () => {
+    const db = await buildTestDb();
+    const author = await createUser(db);
+    const article = await createArticle(db, author);
+    const app = await loadApp(db);
+
+    const res = await request(app).post(`/articles/${article.slug}/favorite`);
+
+    expect(res.status).toBe(401);
+  });
+
+  test("POST /:slug/favorite 404s for a missing article", async () => {
+    const db = await buildTestDb();
+    const author = await createUser(db);
+    const app = await loadApp(db);
+    const token = await tokenFor(author);
+
+    const res = await request(app)
+      .post("/articles/ghost/favorite")
+      .set("Authorization", `Token ${token}`);
+
+    expect(res.status).toBe(404);
+  });
+
+  test("POST /:slug/favorite favorites the article and persists it", async () => {
+    const db = await buildTestDb();
+    const author = await createUser(db);
+    const fan = await createUser(db, {
+      username: "jane",
+      email: "jane@jane.jane",
+    });
+    const article = await createArticle(db, author);
+    const app = await loadApp(db);
+    const token = await tokenFor(fan);
+
+    const res = await request(app)
+      .post(`/articles/${article.slug}/favorite`)
+      .set("Authorization", `Token ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.article.favorited).toBe(true);
+    expect(res.body.article.favoritesCount).toBe(1);
+
+    const persisted = await db.Article.findOne({
+      where: { slug: article.slug },
+    });
+    expect(await persisted.hasFavoritingUser(fan)).toBe(true);
+  });
+
+  test("DELETE /:slug/favorite unfavorites the article and persists it", async () => {
+    const db = await buildTestDb();
+    const author = await createUser(db);
+    const fan = await createUser(db, {
+      username: "jane",
+      email: "jane@jane.jane",
+    });
+    const article = await createArticle(db, author);
+    await fan.addFavorite(article);
+    const app = await loadApp(db);
+    const token = await tokenFor(fan);
+
+    const res = await request(app)
+      .delete(`/articles/${article.slug}/favorite`)
+      .set("Authorization", `Token ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.article.favorited).toBe(false);
+    expect(res.body.article.favoritesCount).toBe(0);
+
+    const persisted = await db.Article.findOne({
+      where: { slug: article.slug },
+    });
+    expect(await persisted.hasFavoritingUser(fan)).toBe(false);
+  });
+});

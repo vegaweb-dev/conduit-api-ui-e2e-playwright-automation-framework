@@ -1,38 +1,50 @@
-services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: conduit_user
-      POSTGRES_PASSWORD: conduit_password
-      POSTGRES_DB: conduit_db
-    ports:
-      - "5432:5432"
-    volumes:
-      - conduit_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U conduit_user -d conduit_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+  services:
+    postgres:
+      image: postgres:16-alpine
+      environment:
+        POSTGRES_USER: postgres
+        POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-conduit123}
+        POSTGRES_DB: conduit_production
+      ports:
+        - "5432:5432"
+      volumes:
+        - conduit_pgdata:/var/lib/postgresql/data
+      healthcheck:
+        test: ["CMD-SHELL", "pg_isready -U postgres -d conduit_production"]
+        interval: 5s
+        timeout: 5s
+        retries: 10
 
-  api:
-    image: gothinkster/node-express-realworld-example-app:latest
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      PORT: 3000
-      NODE_ENV: development
-      SECRET: local-dev-secret-change-in-ci
-    ports:
-      - "3000:3000"
+    api:
+      build: ./conduit-full
+      depends_on:
+        postgres:
+          condition: service_healthy
+      environment:
+        PORT: 3001
+        CORS_ORIGIN: "http://localhost:4173"
+        NODE_ENV: production
+        JWT_KEY: ${JWT_KEY:-local-dev-secret-change-in-ci}
+        SECRET: ${JWT_KEY:-local-dev-secret-change-in-ci}
+        PROD_DB_USERNAME: postgres
+        PROD_DB_PASSWORD: ${PROD_DB_PASSWORD:-conduit123}
+        PROD_DB_NAME: conduit_production
+        PROD_DB_HOSTNAME: postgres
+        PROD_DB_PORT: 5432
+        PROD_DB_DIALECT: postgres
+        PROD_DB_LOGGING: "false"
+        PROD_DB_SSL: "false"
+        DEV_DB_DIALECT: postgres
+        TEST_DB_DIALECT: postgres
+      ports:
+        - "3001:3001"
 
-  web:
-    image: shardul0612/conduit-react:latest
-    depends_on:
-      - api
-    ports:
-      - "4173:80"
+    # web:
+    #   # image: shardul0612/conduit-react:latest
+    #   depends_on:
+    #     - api
+    #   ports:
+    #     - "4173:80"
 
-volumes:
-  conduit_pgdata:
+  volumes:
+    conduit_pgdata:
